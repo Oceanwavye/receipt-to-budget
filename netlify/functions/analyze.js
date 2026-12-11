@@ -12,6 +12,10 @@
 // sums, percentages) is recomputed here so a model maths slip never
 // reaches the page. Extra flags are added server-side for a stated-total
 // mismatch, exact duplicate lines, and one item eating >50% of the spend.
+// Repeated identical charges the model merged into one qty>1 item are
+// expanded back into separate items (unless a stated total proves the
+// amount was already the full line total), and a stated_total of 0 is
+// treated as no stated total.
 // Currency is detected from the pasted text itself (symbols and codes),
 // defaulting to USD. A budget tip that cites no number is replaced with a
 // computed line about the largest item — no generic advice.
@@ -75,16 +79,43 @@ export function detectCurrency(text) {
 
 function validate(data, text) {
   if (!data || typeof data !== "object" || !Array.isArray(data.items)) return null;
-  const items = data.items
+  const rawItems = data.items
     .slice(0, 60)
     .map((it) => ({
       name: str(it?.name, 80),
-      qty: num(it?.qty) || 1,
+      qty: Math.min(20, Math.max(1, Math.round(num(it?.qty) || 1))),
       amount: num(it?.amount),
       category: CATEGORIES.includes(it?.category) ? it.category : "Other",
     }))
     .filter((it) => it.name && it.amount !== null && it.amount !== 0);
-  if (!items.length) return null;
+  if (!rawItems.length) return null;
+
+  // A stated total of 0 (or negative/missing) means the model found no
+  // total in the text — treat it as absent, not as a real $0.00 total.
+  const rawStated = num(data.stated_total);
+  const statedTotal = rawStated !== null && rawStated > 0 ? rawStated : null;
+
+  // The model sometimes merges repeated identical charges into one item
+  // with qty > 1 and the amount counted once, which understates the total
+  // and hides the duplicate. Expand qty back into separate items — unless
+  // a stated total proves the amount was already the full line total (a
+  // genuine "2 x Milk $8.58" line), where expanding would double-count.
+  const sumAmounts = (list) =>
+    Math.round(list.reduce((s, i) => s + i.amount, 0) * 100) / 100;
+  const unexpandedTotal = sumAmounts(rawItems);
+  const expandedTotal = sumAmounts(
+    rawItems.map((i) => ({ amount: i.amount * i.qty }))
+  );
+  const expand =
+    statedTotal === null ||
+    Math.abs(expandedTotal - statedTotal) <= 0.01 ||
+    Math.abs(unexpandedTotal - statedTotal) > 0.01;
+  const items = (expand
+    ? rawItems.flatMap((i) =>
+        Array.from({ length: i.qty }, () => ({ ...i, qty: 1 }))
+      )
+    : rawItems.map((i) => ({ ...i, qty: 1 }))
+  ).slice(0, 120);
 
   const currency = detectCurrency(text);
   const total = Math.round(items.reduce((s, i) => s + i.amount, 0) * 100) / 100;
@@ -98,7 +129,6 @@ function validate(data, text) {
     }))
     .sort((a, b) => b.total - a.total);
 
-  const statedTotal = num(data.stated_total);
   const flags = (Array.isArray(data.flags) ? data.flags : [])
     .slice(0, 5)
     .map((f) => ({
@@ -200,13 +230,14 @@ async function analyze(text) {
           '  "date_text": "date as written, else \\"\\"",',
           '  "currency": "3-letter currency code, e.g. USD",',
           '  "items": [{ "name": "plain-English item name", "qty": 1, "amount": 12.34, "category": "one of the list below" }],',
-          '  "stated_total": number or null,',
+          '  "stated_total": number or null (null if no total is stated in the text — never 0),',
           '  "flags": [{ "title": "short flag", "detail": "one plain sentence", "severity": "high|medium|low" }],',
           '  "weekly_summary": "ONE sentence, like a friend summarising this spend: what most of the money went on and the total. Plain English, no jargon. Do not call it a week unless the text itself spans several days.",',
           '  "budget_tip": "ONE sentence that names a specific item from THIS receipt and its amount or share of the spend, e.g. \\"Cold Brew Coffee was 9.99 — 17% of this shop; making it at home twice a week saves about 20.\\". It must contain a number from the receipt. Generic advice with no item and no number is not acceptable." }',
           `Categories (use exactly these): ${CATEGORIES.join(", ")}.`,
           "Flags: only genuinely unusual things — a subscription renewal, a fee, a price that looks wrong, an item that dwarfs the rest, a charge with no clear purpose. If nothing is unusual, return an empty flags list. Do not flag normal groceries.",
-          "Tax, tips and fees shown on the receipt are items too (Fees & Charges for tax/fees). Discounts and savings lines are NOT items. If a line shows qty x unit price, amount is the line total.",
+          "NEVER merge identical or repeated lines. Every line in the text is a separate item, even if the name and amount repeat exactly — two identical charges must appear as two separate items, each with its full amount. Always set qty to 1: do not use qty to combine lines. If a single line itself shows a quantity (e.g. '2 x Milk $8.58'), return ONE item with qty 1 and amount 8.58, the line total.",
+          "Tax, tips and fees shown on the receipt are items too (Fees & Charges for tax/fees). Discounts and savings lines are NOT items.",
         ].join("\n"),
       },
     ],
