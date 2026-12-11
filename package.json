@@ -1,0 +1,1 @@
+{"dependencies":{"openai":"^4.0.0"},"description":"Receipt to Budget — paste a receipt or bank alert, AI itemises and categorises your spend, flags anything unusual, and sums up your week in one line. Edvinci AI Hackathon 2026 entry.","name":"receipt-to-budget","private":true,"type":"module","version":"1.0.0"}
