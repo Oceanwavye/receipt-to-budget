@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Receipt to Budget — paste a receipt, see where your money went</title>
-<meta name="description" content="Paste any receipt or bank alert. AI itemises it, groups it by category, flags anything unusual, and sums up your week in one line.">
+<meta name="description" content="Paste any receipt or bank alert. AI itemises it, groups it by category, flags anything unusual, checks it against your budget, and sums it up in one line.">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧾</text></svg>">
 </head>
@@ -14,7 +14,8 @@
     <p class="kicker">🧾 RECEIPT TO BUDGET</p>
     <h1>Paste a receipt.<br>See where your <span class="hl">money went.</span></h1>
     <p class="sub">Drop in any receipt or bank alert — messy is fine. The AI reads every line,
-    groups your spending, flags anything unusual, and sums up your week in one line.</p>
+    groups your spending, flags anything unusual, checks it against your budget,
+    and sums it up in one line.</p>
     <div class="steps">
       <span><b>1</b> Paste</span><span class="arrow">→</span>
       <span><b>2</b> AI reads it</span><span class="arrow">→</span>
@@ -25,17 +26,23 @@
 
 <main>
   <section class="card input-card" aria-label="Paste your receipt">
+    <div class="budget-strip">
+      <label for="budget">Monthly budget</label>
+      <span class="budget-field"><span id="budget-symbol">$</span><input id="budget" type="number" min="0" step="any" inputmode="decimal" placeholder="500"></span>
+      <span class="budget-hint">Optional — set one and every breakdown shows how much of it you've used.</span>
+    </div>
     <div class="samples">
       <span class="samples-label">Try a sample:</span>
-      <button type="button" class="chip" data-sample="grocery">🛒 Grocery run</button>
-      <button type="button" class="chip" data-sample="alerts">🏦 Bank alerts</button>
-      <button type="button" class="chip" data-sample="weekend">🎉 Weekend spend</button>
+      <button type="button" class="chip" data-sample="grocery">Grocery run</button>
+      <button type="button" class="chip" data-sample="alerts">Bank alerts</button>
+      <button type="button" class="chip" data-sample="weekend">Weekend spend</button>
     </div>
     <label class="sr" for="receipt">Your receipt or bank alert text</label>
     <textarea id="receipt" rows="11" spellcheck="false"
       placeholder="Paste your receipt or bank alerts here…&#10;&#10;e.g.&#10;TRADER JOE'S&#10;Organic Milk 1gal        $4.29&#10;Sourdough Loaf           $5.49&#10;TOTAL                   $42.17"></textarea>
+    <p class="privacy">Your text is analysed to build the breakdown and is not stored on a server. Your budget and history stay in your browser.</p>
     <div class="row">
-      <button id="go" type="button">Break it down ✨</button>
+      <button id="go" type="button">Break it down</button>
       <button id="clear" type="button" class="ghost">Clear</button>
       <span id="count" class="count"></span>
     </div>
@@ -44,9 +51,13 @@
 
   <section id="results" hidden aria-live="polite">
     <div class="banner">
-      <p class="banner-label">Your week in one line</p>
+      <p class="banner-label" id="banner-label">In one line</p>
       <p id="summary" class="banner-text"></p>
-      <button id="copy" type="button" class="copy">Copy summary</button>
+      <div class="banner-actions">
+        <button id="copy" type="button" class="copy">Copy summary</button>
+        <button id="add-another" type="button" class="copy alt">Add another receipt</button>
+        <button id="start-again" type="button" class="copy alt">Start again</button>
+      </div>
     </div>
 
     <div class="grid">
@@ -54,6 +65,12 @@
         <p class="label" id="merchant">Total spent</p>
         <p class="total" id="total"></p>
         <p class="muted" id="meta"></p>
+        <p class="checks" id="checks"></p>
+        <div id="budget-view" hidden>
+          <div class="budget-head"><span id="budget-text"></span><span id="budget-pct"></span></div>
+          <div class="budget-track"><div id="budget-fill" class="budget-fill"></div></div>
+          <p class="budget-note" id="budget-note"></p>
+        </div>
         <div id="bars"></div>
       </div>
 
@@ -64,18 +81,28 @@
     </div>
 
     <div class="card flags-card" id="flags-card" hidden>
-      <h2>👀 Worth a second look</h2>
+      <h2>Worth a second look</h2>
       <div id="flags"></div>
     </div>
 
     <div class="tip" id="tip" hidden>
-      <span class="tip-icon">💡</span><p id="tip-text"></p>
+      <span class="tip-label">Tip</span><p id="tip-text"></p>
     </div>
+  </section>
+
+  <section class="card history-card" id="history-card" hidden aria-label="Your past breakdowns">
+    <div class="history-head">
+      <h2>Your past breakdowns</h2>
+      <button id="clear-history" type="button" class="ghost small">Clear history</button>
+    </div>
+    <p class="compare" id="compare" hidden></p>
+    <div id="history"></div>
+    <p class="muted small">Saved only in this browser — nothing is uploaded.</p>
   </section>
 </main>
 
 <footer>
-  <p>Built for the Edvinci AI Hackathon 2026 · AI reads and categorises every line — totals are checked in code, not guessed.</p>
+  <p>Paste a receipt, see where the money went. Totals are checked in code, not guessed — and your history never leaves this browser.</p>
 </footer>
 
 <script src="main.js"></script>

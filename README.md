@@ -4,8 +4,10 @@
 
 Receipt to Budget turns messy receipt and bank-alert text into a clear budget
 breakdown: every line itemised, spending grouped by category with a visual
-bar for each, anything unusual flagged, and your whole week summed up in one
-plain-English line. No account, no photo upload, no spreadsheets — paste and go.
+bar for each, anything unusual flagged, checked against a monthly budget you
+set, and summed up in one plain-English line. Add more receipts and they
+combine into a week view. Currency is detected from the text (₹, $, ₦, £, €),
+and your budget and history stay in your browser — nothing is stored server-side. No account, no photo upload, no spreadsheets — paste and go.
 
 Built solo for the **Edvinci AI Hackathon 2026** (11–13 Dec 2026).
 
@@ -14,7 +16,7 @@ Built solo for the **Edvinci AI Hackathon 2026** (11–13 Dec 2026).
 - **Live app:** https://receipt-to-budget.netlify.app/
 - Or tap one of the three built-in samples on the page — a grocery receipt,
   a run of bank alerts, and a weekend of card activity (one of them hides a
-  duplicate charge 👀).
+  duplicate charge).
 
 ## How it works
 
@@ -23,13 +25,15 @@ Built solo for the **Edvinci AI Hackathon 2026** (11–13 Dec 2026).
 2. **AI reads it.** A language model extracts every charge, names it in plain
    English, and sorts it into one of 11 budget categories. It also spots
    unusual things — subscription renewals, bank fees, charges with no clear
-   purpose — and writes the one-line weekly summary and a budget tip tied to
-   *your* actual spend.
+   purpose — and writes the one-line summary and a budget tip that must name a
+   specific item and its amount from *your* actual spend.
 3. **Code checks the maths.** Totals, category sums and percentages are
    recomputed in the server function from the extracted items, so the numbers
-   on the page always add up. The server also adds its own flags: a receipt
-   total that doesn't match its items, exact duplicate lines, and one item
-   eating more than half the spend.
+   on the page always add up. Every result shows a checks line (total matches,
+   duplicates, largest item), the server flags a receipt total that doesn't
+   match its items, exact duplicate lines, and one item eating more than half
+   the spend — and a tip with no number in it is replaced with a computed line
+   about your largest item. No generic advice.
 
 ## Stack
 
@@ -59,5 +63,5 @@ the model from the pasted text, with arithmetic verified in code.
 ## What's next
 
 - Photo receipts (OCR) so you can snap instead of paste
-- Save a history and watch categories week to week
-- Set a budget per category and get a nudge before you blow it
+- Per-category budgets with a nudge before you blow one
+- Export a breakdown to share or keep
