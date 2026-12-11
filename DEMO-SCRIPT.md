@@ -1,15 +1,27 @@
-# Receipt to Budget — demo video script (≤3 min, target ~2 min)
+# Receipt to Budget — demo video script (≤3 min, target ~2:15)
 
-Updated 11 Dec 2026 for the current product (budget tracking, week
-aggregation, checks line, duplicate-charge flag, history). Narration is
-plain English, no hype. Record the live site, or use the produced cut at
-`~/workspace/edvinci-2026/receipt-to-budget-demo-v2.mp4` (~2:01).
+Updated 11 Dec 2026 for the current product (photo receipts, budget
+tracking, week aggregation, checks line, duplicate-charge flag, history).
+Narration is plain English, no hype. Record the live site, or use the
+produced cut at `~/workspace/edvinci-2026/receipt-to-budget-demo-v3.mp4`
+(~2:13).
 
 ## 0:00 — The problem (homepage headline)
 > "Every week, money leaks out through receipts and bank alerts nobody
 > reads. Receipt to Budget turns that mess into a budget you can actually
-> see. Paste a receipt — messy is fine — and the AI does the reading."
+> see."
 - Caption: "Receipts and bank alerts, turned into a budget"
+
+## — Snap a paper receipt (photo)
+> "Most receipts are paper, so just snap one. The AI reads the photo —
+> every line, including the tax — and checks the total against the
+> receipt: fifty-three dollars ninety-three, and it adds up. Or type the
+> list yourself; both work the same."
+- Point at: "Snap a receipt" and "Type or paste your list" as equals,
+  the photo thumbnail preview, FRESH MART #204 $53.93 result, TAX $1.72
+  under Fees & Charges, checks line ("total matches items · no
+  duplicates found · largest item 24% of spend").
+- Caption: "Snap a paper receipt — AI reads every line"
 
 ## — Set a budget, run the Grocery sample
 > "First, set a monthly budget — say, two hundred dollars. One tap loads
@@ -47,7 +59,7 @@ plain English, no hype. Record the live site, or use the produced cut at
 > "It reads the currency from the text, too — rupees here, and it works
 > the same for naira, pounds or euros. The budget follows the currency."
 - Point at: ₹ total and ₹ budget bar.
-- Caption: "Currency detected from the text — ₹, ₦, £, €, $"
+- Caption: "Currency detected from the text — rupees, naira, pounds, euros"
 
 ## — History and privacy
 > "Every breakdown is saved in your browser, so you can see whether a
@@ -57,11 +69,11 @@ plain English, no hype. Record the live site, or use the produced cut at
 - Caption: "History stays in your browser. No account."
 
 ## — Close (back to the headline)
-> "Paste any receipt of your own — a grocery shop, bank alerts, a messy
-> week of card activity. Receipt to Budget: paste a receipt, see where
+> "Snap a receipt, or type or paste your list — a grocery shop, bank
+> alerts, a messy week of card activity. Receipt to Budget: see where
 > your money went."
 - End on the homepage headline.
-- Caption: "Receipt to Budget — paste a receipt, see where your money went"
+- Caption: "Receipt to Budget — snap or type, see where your money went"
 
 ## Weekend duplicate-charge bug — fixed
 The Weekend sample's duplicate Uber charge was previously merged by the
@@ -70,8 +82,8 @@ fixed and verified live (11 Dec 2026): the Weekend sample returns a
 $176.67 total with a "Possible duplicate charge" flag for the two
 $18.40 Uber lines, no bogus mismatch flag, and the checks line reads
 "Checked: items added up in code · duplicate charge found · largest
-item 31% of spend". The duplicate-charge segment is back in the demo
-(v2 cut).
+item 31% of spend". The duplicate-charge segment is in the demo
+(v2 cut onwards).
 
 ## Recording checklist
 - [ ] Live site open, samples tested once before recording
