@@ -1,9 +1,9 @@
 # Receipt to Budget — demo video script (≤3 min, target ~2 min)
 
 Updated 11 Dec 2026 for the current product (budget tracking, week
-aggregation, checks line, history). Narration is plain English, no hype.
-Record the live site, or use the produced cut at
-`~/workspace/edvinci-2026/receipt-to-budget-demo.mp4`.
+aggregation, checks line, duplicate-charge flag, history). Narration is
+plain English, no hype. Record the live site, or use the produced cut at
+`~/workspace/edvinci-2026/receipt-to-budget-demo-v2.mp4` (~2:01).
 
 ## 0:00 — The problem (homepage headline)
 > "Every week, money leaks out through receipts and bank alerts nobody
@@ -34,6 +34,15 @@ Record the live site, or use the produced cut at
   look" flags, over-budget bar.
 - Caption: "Add receipts to build your week — flags included"
 
+## — Weekend sample: duplicate charge caught
+> "And this one hides a trap — a weekend of card activity where the
+> same Uber trip, eighteen dollars forty, was charged twice. The app
+> catches the duplicate automatically and flags it for a second look.
+> That's a refund waiting to happen."
+- Point at: $176.67 total, checks line ("duplicate charge found"), the
+  two $18.40 Uber lines, "Possible duplicate charge" flag.
+- Caption: "Duplicate charge caught automatically"
+
 ## — Currency (paste a rupee receipt)
 > "It reads the currency from the text, too — rupees here, and it works
 > the same for naira, pounds or euros. The budget follows the currency."
@@ -54,14 +63,15 @@ Record the live site, or use the produced cut at
 - End on the homepage headline.
 - Caption: "Receipt to Budget — paste a receipt, see where your money went"
 
-## Known issue to fix before relying on the Weekend sample
-The Weekend sample's duplicate Uber charge is currently merged by the
-model into one line (quantity 2, amount counted once), so the duplicate
-flag does not fire and a bogus "Total doesn't add up — receipt says
-$0.00" flag appears instead. Verified against the live endpoint
-11 Dec 2026. Fix in `netlify/functions/analyze.js` (prompt: never merge
-identical lines; treat a stated total of 0 as no stated total), redeploy,
-then the duplicate-charge moment can be added back to this script.
+## Weekend duplicate-charge bug — fixed
+The Weekend sample's duplicate Uber charge was previously merged by the
+model into one line, so the duplicate flag did not fire. That bug is
+fixed and verified live (11 Dec 2026): the Weekend sample returns a
+$176.67 total with a "Possible duplicate charge" flag for the two
+$18.40 Uber lines, no bogus mismatch flag, and the checks line reads
+"Checked: items added up in code · duplicate charge found · largest
+item 31% of spend". The duplicate-charge segment is back in the demo
+(v2 cut).
 
 ## Recording checklist
 - [ ] Live site open, samples tested once before recording

@@ -1,7 +1,9 @@
 // Receipt to Budget — POST /api/analyze
-// Body: { text } — pasted receipt / bank-alert text (20–6000 chars).
-// Returns itemised, categorised spend with flags, a checks object and a
-// one-line summary.
+// Body: { text } — pasted receipt / bank-alert text (20–6000 chars), OR
+// { image } — a base64 data URL photo of a paper receipt (JPEG/PNG/WebP,
+// resized client-side). Returns itemised, categorised spend with flags, a
+// checks object and a one-line summary. Both paths share the same schema
+// and server-side pipeline.
 //
 // AI Gateway: `new OpenAI()` with no arguments reads OPENAI_API_KEY +
 // OPENAI_BASE_URL injected by Netlify AI Gateway at runtime. No key is
@@ -17,8 +19,10 @@
 // amount was already the full line total), and a stated_total of 0 is
 // treated as no stated total.
 // Currency is detected from the pasted text itself (symbols and codes),
-// defaulting to USD. A budget tip that cites no number is replaced with a
-// computed line about the largest item — no generic advice.
+// defaulting to USD. For a photo there is no text to scan, so the model is
+// asked to report the currency exactly as printed on the receipt and the
+// same detector runs over that. A budget tip that cites no number is
+// replaced with a computed line about the largest item — no generic advice.
 
 import OpenAI from "openai";
 
@@ -54,8 +58,10 @@ const money = (n, cur) => {
   }
 };
 
-// Currency comes from the pasted text, not the model: count the signals
-// (symbols, ISO codes, "Rs"/"rupees") and take the most frequent.
+// Currency comes from the source, not the model's opinion: count the
+// signals (symbols, ISO codes, "Rs"/"rupees") and take the most frequent.
+// For pasted text the source is the text itself; for a photo it is the
+// currency symbol/code the model reports as printed on the receipt.
 // No signal at all means USD.
 export function detectCurrency(text) {
   const signals = [
@@ -77,7 +83,7 @@ export function detectCurrency(text) {
   return best || "USD";
 }
 
-function validate(data, text) {
+function validate(data, currencySource) {
   if (!data || typeof data !== "object" || !Array.isArray(data.items)) return null;
   const rawItems = data.items
     .slice(0, 60)
@@ -117,7 +123,7 @@ function validate(data, text) {
     : rawItems.map((i) => ({ ...i, qty: 1 }))
   ).slice(0, 120);
 
-  const currency = detectCurrency(text);
+  const currency = detectCurrency(currencySource);
   const total = Math.round(items.reduce((s, i) => s + i.amount, 0) * 100) / 100;
   const byCat = new Map();
   for (const i of items) byCat.set(i.category, (byCat.get(i.category) || 0) + i.amount);
@@ -205,41 +211,73 @@ function validate(data, text) {
   };
 }
 
-async function analyze(text) {
+// Shared extraction instructions. `mode` is "text" (pasted receipt) or
+// "image" (photo of a paper receipt); the JSON schema and rules are the
+// same either way, only the source wording and currency ask differ.
+function schemaInstructions(mode) {
+  const source = mode === "image" ? "the photo" : "the text";
+  const lines = [
+    "Return ONLY valid JSON with exactly these keys:",
+    '{ "merchant": "store or bank name if shown, else \\"\\"",',
+    '  "date_text": "date as written, else \\"\\"",',
+    '  "currency": "3-letter currency code, e.g. USD",',
+  ];
+  if (mode === "image") {
+    lines.push(
+      '  "currency_symbol": "the currency symbol exactly as printed on the receipt (e.g. \\"$\\", \\"₹\\", \\"₦\\", \\"£\\", \\"€\\"), else \\"\\" if no symbol is printed",'
+    );
+  }
+  lines.push(
+    '  "items": [{ "name": "plain-English item name", "qty": 1, "amount": 12.34, "category": "one of the list below" }],',
+    `  "stated_total": number or null (null if no total is stated in ${source} — never 0),`,
+    '  "flags": [{ "title": "short flag", "detail": "one plain sentence", "severity": "high|medium|low" }],',
+    `  "weekly_summary": "ONE sentence, like a friend summarising this spend: what most of the money went on and the total. Plain English, no jargon. Do not call it a week unless ${source} itself spans several days.",`,
+    '  "budget_tip": "ONE sentence that names a specific item from THIS receipt and its amount or share of the spend, e.g. \\"Cold Brew Coffee was 9.99 — 17% of this shop; making it at home twice a week saves about 20.\\". It must contain a number from the receipt. Generic advice with no item and no number is not acceptable." }',
+    `Categories (use exactly these): ${CATEGORIES.join(", ")}.`,
+    "Flags: only genuinely unusual things — a subscription renewal, a fee, a price that looks wrong, an item that dwarfs the rest, a charge with no clear purpose. If nothing is unusual, return an empty flags list. Do not flag normal groceries.",
+    `NEVER merge identical or repeated lines. Every line in ${source} is a separate item, even if the name and amount repeat exactly — two identical charges must appear as two separate items, each with its full amount. Always set qty to 1: do not use qty to combine lines. If a single line itself shows a quantity (e.g. '2 x Milk $8.58'), return ONE item with qty 1 and amount 8.58, the line total.`,
+    "Tax, fees, service charges, tips and discounts ARE items. Put tax, fees and service charges under 'Fees & Charges'; return discounts and credits as negative items. Only SUBTOTAL and TOTAL lines are not items. For example, if the receipt shows 'SUBTOTAL 52.21', 'TAX 1.72' and 'TOTAL 53.93', include {\"name\":\"TAX\",\"qty\":1,\"amount\":1.72,\"category\":\"Fees & Charges\"}, do not include the subtotal or total as items, and set stated_total to 53.93. The returned items, including tax and any negative discount, should add up to the stated total."
+  );
+  return lines;
+}
+
+async function analyze({ text, image }) {
   const client = new OpenAI(); // Netlify AI Gateway injects key + base URL
-  const res = await client.chat.completions.create({
-    model: "gpt-4o-mini",
-    max_tokens: 1000,
-    temperature: 0.2,
-    response_format: { type: "json_object" },
-    messages: [
-      {
-        role: "system",
-        content:
-          "You turn messy receipt and bank-alert text into a clear budget breakdown. Extract every charge you can find — never invent items, prices or dates that are not in the text. Amounts are positive numbers for money spent. You always reply with valid JSON and nothing else.",
-      },
-      {
-        role: "user",
-        content: [
+  const mode = image ? "image" : "text";
+  const system =
+    mode === "image"
+      ? "You read photos of paper receipts and bills and turn them into a clear budget breakdown. Transcribe every priced line you can actually read — never invent items, prices or dates that are not visible in the photo. If the photo is not a receipt or bill, or no priced lines are readable, return the JSON with an empty items list. Amounts are positive numbers for money spent, except discounts and credits, which are negative items. You always reply with valid JSON and nothing else."
+      : "You turn messy receipt and bank-alert text into a clear budget breakdown. Extract every charge you can find — never invent items, prices or dates that are not in the text. Amounts are positive numbers for money spent, except discounts and credits, which are negative items. You always reply with valid JSON and nothing else.";
+  const userContent =
+    mode === "image"
+      ? [
+          {
+            type: "text",
+            text: [
+              "Read this photo of a receipt / bill and break down the spend shown in it.",
+              "Report the currency exactly as printed on the receipt — the symbol if one is printed, and the 3-letter code. Do not convert amounts to another currency.",
+              ...schemaInstructions("image"),
+            ].join("\n"),
+          },
+          // Standard OpenAI vision content part. detail:"high" so small
+          // receipt print stays legible to the model.
+          { type: "image_url", image_url: { url: image, detail: "high" } },
+        ]
+      : [
           "Break down this receipt / bank-alert text:",
           "---",
           text,
           "---",
-          "Return ONLY valid JSON with exactly these keys:",
-          '{ "merchant": "store or bank name if shown, else \\"\\"",',
-          '  "date_text": "date as written, else \\"\\"",',
-          '  "currency": "3-letter currency code, e.g. USD",',
-          '  "items": [{ "name": "plain-English item name", "qty": 1, "amount": 12.34, "category": "one of the list below" }],',
-          '  "stated_total": number or null (null if no total is stated in the text — never 0),',
-          '  "flags": [{ "title": "short flag", "detail": "one plain sentence", "severity": "high|medium|low" }],',
-          '  "weekly_summary": "ONE sentence, like a friend summarising this spend: what most of the money went on and the total. Plain English, no jargon. Do not call it a week unless the text itself spans several days.",',
-          '  "budget_tip": "ONE sentence that names a specific item from THIS receipt and its amount or share of the spend, e.g. \\"Cold Brew Coffee was 9.99 — 17% of this shop; making it at home twice a week saves about 20.\\". It must contain a number from the receipt. Generic advice with no item and no number is not acceptable." }',
-          `Categories (use exactly these): ${CATEGORIES.join(", ")}.`,
-          "Flags: only genuinely unusual things — a subscription renewal, a fee, a price that looks wrong, an item that dwarfs the rest, a charge with no clear purpose. If nothing is unusual, return an empty flags list. Do not flag normal groceries.",
-          "NEVER merge identical or repeated lines. Every line in the text is a separate item, even if the name and amount repeat exactly — two identical charges must appear as two separate items, each with its full amount. Always set qty to 1: do not use qty to combine lines. If a single line itself shows a quantity (e.g. '2 x Milk $8.58'), return ONE item with qty 1 and amount 8.58, the line total.",
-          "Tax, tips and fees shown on the receipt are items too (Fees & Charges for tax/fees). Discounts and savings lines are NOT items.",
-        ].join("\n"),
-      },
+          ...schemaInstructions("text"),
+        ].join("\n");
+  const res = await client.chat.completions.create({
+    model: "gpt-4o-mini",
+    max_tokens: mode === "image" ? 1500 : 1000,
+    temperature: 0.2,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: userContent },
     ],
   });
   const raw = res.choices?.[0]?.message?.content || "";
@@ -250,7 +288,46 @@ async function analyze(text) {
     const m = raw.match(/\{[\s\S]*\}/);
     if (m) { try { parsed = JSON.parse(m[0]); } catch { /* fall through */ } }
   }
-  return validate(parsed, text);
+  // Currency source: the pasted text itself, or for a photo the symbol/code
+  // the model reports as printed. The printed symbol is weighted heaviest —
+  // it is what is actually on the paper.
+  const currencySource =
+    mode === "image"
+      ? [parsed?.currency_symbol, parsed?.currency_symbol, parsed?.currency_symbol, parsed?.currency]
+          .filter((v) => typeof v === "string")
+          .join(" ")
+      : text;
+  return validate(parsed, currencySource);
+}
+
+// A photo arrives as a base64 data URL, already resized client-side.
+// Accept JPEG/PNG/WebP only, and cap the payload well under function
+// limits — anything bigger means the client resize did not happen.
+const MAX_IMAGE_B64_CHARS = 6_000_000; // ≈4.5 MB decoded
+function parseImage(value) {
+  if (value === undefined || value === null || value === "") return { image: null };
+  if (typeof value !== "string") {
+    return { error: "That photo didn't come through properly. Please try snapping it again.", status: 400 };
+  }
+  const m = value.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!m) {
+    return {
+      error: "That photo format isn't supported here. Please use a JPG, PNG or WebP photo of the receipt.",
+      status: 415,
+    };
+  }
+  const b64 = m[2].replace(/\s/g, "");
+  if (b64.length > MAX_IMAGE_B64_CHARS) {
+    return {
+      error: "That photo is still too large to send. Try a closer crop of just the receipt — or type or paste your list below.",
+      status: 413,
+    };
+  }
+  if (b64.length % 4 !== 0 || Buffer.from(b64, "base64").length === 0) {
+    return { error: "That photo didn't come through properly. Please try snapping it again.", status: 400 };
+  }
+  const mime = m[1] === "jpg" ? "jpeg" : m[1];
+  return { image: `data:image/${mime};base64,${b64}` };
 }
 
 export default async (req) => {
@@ -258,19 +335,21 @@ export default async (req) => {
     if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
     let body;
     try { body = await req.json(); } catch { return json({ error: "Body must be valid JSON." }, 400); }
+    const { image, error: imageError, status: imageStatus } = parseImage(body?.image);
+    if (imageError) return json({ error: imageError }, imageStatus);
     const text = typeof body?.text === "string" ? body.text.trim().slice(0, 6000) : "";
-    if (!text) {
-      return json({ error: "There's nothing to read yet — paste a receipt or some bank alerts first, or tap a sample above." }, 400);
+    if (!image && !text) {
+      return json({ error: "There's nothing to read yet — snap a receipt, type or paste your list, or tap a sample above." }, 400);
     }
-    if (text.length < 20) {
-      return json({ error: "That's too short to read as a receipt. Paste a few lines with prices on them — or tap a sample above to see how it works." }, 400);
+    if (!image && text.length < 20) {
+      return json({ error: "That's too short to read as a receipt. Type or paste a few lines with prices on them — or tap a sample above to see how it works." }, 400);
     }
-    if (!/\d/.test(text)) {
-      return json({ error: "I can't see any prices in that text. Paste the receipt with the amounts included — the lines with numbers are the ones that matter." }, 422);
+    if (!image && !/\d/.test(text)) {
+      return json({ error: "I can't see any prices in that text. Type or paste the list with the amounts included — the lines with numbers are the ones that matter." }, 422);
     }
     let result;
     try {
-      result = await analyze(text);
+      result = await analyze({ text, image });
     } catch (e) {
       console.error("AI Gateway call failed:", e?.message || e);
       return json({
@@ -278,7 +357,11 @@ export default async (req) => {
       }, 502);
     }
     if (!result) {
-      return json({ error: "We couldn't find any priced items in that text. Try pasting the full receipt, prices and all." }, 422);
+      return json({
+        error: image
+          ? "We couldn't read any priced items in that photo. Try again with the whole receipt flat, in good light, filling the frame — or type or paste your list below."
+          : "We couldn't find any priced items in that text. Try typing or pasting the full list, prices and all.",
+      }, 422);
     }
     return json(result);
   } catch (e) {

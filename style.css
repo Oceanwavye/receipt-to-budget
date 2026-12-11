@@ -108,3 +108,24 @@ footer{text-align:center;color:var(--muted);padding:6px 20px 34px;font-size:.92r
 .muted.small{font-size:.88rem;margin:10px 0 0}
 .spin{display:inline-block;width:14px;height:14px;border:3px solid rgba(255,255,255,.45);
   border-top-color:#fff;border-radius:50%;vertical-align:-2px;margin-right:6px}
+
+/* --- photo receipts --- */
+.photo-strip{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#e9f7ef;
+  border:2px dashed var(--green);border-radius:14px;padding:14px;margin-bottom:14px}
+.snap-btn{background:var(--green);color:#fff;border:none;border-radius:999px;
+  padding:13px 24px;font-size:1rem;font-weight:900;cursor:pointer;
+  box-shadow:0 8px 20px rgba(14,124,74,.3)}
+.snap-btn:hover{background:var(--green-d)}
+.photo-hint{color:#4d4030;font-size:.93rem;flex:1 1 220px}
+.photo-input{display:none}
+.photo-preview-wrap{display:flex;gap:12px;align-items:center;flex-wrap:wrap;width:100%}
+.photo-preview-wrap[hidden]{display:none}
+#photo-preview{width:64px;height:64px;object-fit:cover;border-radius:12px;
+  border:2px solid var(--line);background:#fff}
+.photo-name{font-weight:700;color:var(--green-d);word-break:break-all}
+.or-divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-weight:900;
+  text-transform:uppercase;letter-spacing:.14em;font-size:.8rem;margin:2px 0 14px}
+.or-divider::before,.or-divider::after{content:"";flex:1;border-top:2px dotted var(--line)}
+.list-label{display:block;font-weight:900;color:var(--green-d);font-size:1.02rem;margin-bottom:2px}
+.list-hint{color:var(--muted);font-size:.93rem;margin:0 0 10px}
+.snap-btn:disabled{opacity:.6;cursor:wait}

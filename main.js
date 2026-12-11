@@ -69,6 +69,7 @@ const round2 = (n) => Math.round(n * 100) / 100;
 // --- state -------------------------------------------------------------
 let receipts = [];        // every analysis in the current combined view
 let pendingAdd = false;   // next analysis appends instead of replacing
+let pendingPhoto = null;  // { dataUrl, name, kb } — snapped, not yet read
 let lastSummary = "";
 let currentCurrency = "USD";
 
@@ -119,9 +120,123 @@ function showError(msg) {
   err.textContent = msg;
   err.hidden = false;
 }
+function goLabel() {
+  if (pendingPhoto) return pendingAdd ? "Add this photo to my week" : "Read this photo";
+  return pendingAdd ? "Add to my week" : "Break it down";
+}
+function clearPhoto() {
+  pendingPhoto = null;
+  $("photo").value = "";
+  $("photo-preview-wrap").hidden = true;
+  $("photo-preview").removeAttribute("src");
+  $("photo-name").textContent = "";
+  $("go").textContent = goLabel();
+}
+
+// --- photo receipts ------------------------------------------------------
+// Snap (phone camera) or pick a file (desktop), shrink it in the browser,
+// preview it, and only send it when the user taps the read button. Typing
+// or pasting a list below stays a full, equal option.
+const MAX_PHOTO_DIM = 1600;
+const MAX_PHOTO_BYTES = 1_800_000;
+const MAX_PHOTO_DATAURL = 5_500_000; // chars; server cap is 6,000,000
+
+async function decodePhoto(file) {
+  if (window.createImageBitmap) {
+    try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { /* fall through */ }
+    try { return await createImageBitmap(file); } catch { /* fall through */ }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = url;
+    });
+    return img;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function preparePhoto(file) {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("That file isn't a photo we can read. Please choose a JPG or PNG photo of the receipt — or type or paste your list below.");
+  }
+  let source;
+  try {
+    source = await decodePhoto(file);
+  } catch {
+    throw new Error("We couldn't open that photo. Please use a JPG or PNG photo — or type or paste your list below.");
+  }
+  const srcW = source.width || source.naturalWidth;
+  const srcH = source.height || source.naturalHeight;
+  if (!srcW || !srcH) {
+    throw new Error("We couldn't open that photo. Please try snapping it again — or type or paste your list below.");
+  }
+  // Shrink in steps until it is light enough for mobile data; a receipt
+  // stays readable well below these sizes.
+  let blob = null;
+  for (const [maxDim, quality] of [[MAX_PHOTO_DIM, 0.8], [1280, 0.7], [1024, 0.6]]) {
+    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(srcW * scale));
+    canvas.height = Math.max(1, Math.round(srcH * scale));
+    canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+    blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (blob && blob.size <= MAX_PHOTO_BYTES) break;
+  }
+  if (source.close) source.close();
+  if (!blob) {
+    throw new Error("We couldn't prepare that photo. Please try snapping it again — or type or paste your list below.");
+  }
+  if (blob.size > MAX_PHOTO_BYTES) {
+    throw new Error("That photo is still too large to send, even after shrinking it. Try a closer crop of just the receipt — or type or paste your list below.");
+  }
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+  if (typeof dataUrl !== "string" || dataUrl.length > MAX_PHOTO_DATAURL) {
+    throw new Error("That photo is still too large to send, even after shrinking it. Try a closer crop of just the receipt — or type or paste your list below.");
+  }
+  return { dataUrl, name: file.name || "Receipt photo", kb: Math.max(1, Math.round(blob.size / 1024)) };
+}
+
+$("snap").addEventListener("click", () => $("photo").click());
+$("photo").addEventListener("change", async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  $("error").hidden = true;
+  const snapBtn = $("snap");
+  snapBtn.disabled = true;
+  snapBtn.textContent = "Preparing photo…";
+  try {
+    pendingPhoto = await preparePhoto(file);
+    $("photo-preview").src = pendingPhoto.dataUrl;
+    $("photo-name").textContent = `${pendingPhoto.name} · ${pendingPhoto.kb} KB — ready to read`;
+    $("photo-preview-wrap").hidden = false;
+    $("go").textContent = goLabel();
+    $("go").focus();
+  } catch (e) {
+    clearPhoto();
+    showError(e.message);
+  } finally {
+    snapBtn.disabled = false;
+    snapBtn.textContent = "Snap a receipt";
+  }
+});
+$("photo-remove").addEventListener("click", () => {
+  clearPhoto();
+  $("error").hidden = true;
+});
 
 document.querySelectorAll("[data-sample]").forEach((btn) => {
   btn.addEventListener("click", () => {
+    clearPhoto();
     $("receipt").value = SAMPLES[btn.dataset.sample];
     $("error").hidden = true;
     setCount();
@@ -129,6 +244,7 @@ document.querySelectorAll("[data-sample]").forEach((btn) => {
   });
 });
 $("clear").addEventListener("click", () => {
+  clearPhoto();
   $("receipt").value = "";
   $("error").hidden = true;
   setCount();
@@ -144,17 +260,19 @@ $("copy").addEventListener("click", async () => {
 });
 $("add-another").addEventListener("click", () => {
   pendingAdd = true;
+  clearPhoto();
   $("receipt").value = "";
   $("error").hidden = true;
   setCount();
-  $("go").textContent = "Add to my week";
+  $("go").textContent = goLabel();
   document.querySelector(".input-card").scrollIntoView({ behavior: "smooth", block: "start" });
   $("receipt").focus();
 });
 $("start-again").addEventListener("click", () => {
   receipts = [];
   pendingAdd = false;
-  $("go").textContent = "Break it down";
+  clearPhoto();
+  $("go").textContent = goLabel();
   $("receipt").value = "";
   $("results").hidden = true;
   $("error").hidden = true;
@@ -332,18 +450,19 @@ function renderHistory() {
 
 // --- analyse -----------------------------------------------------------
 async function analyze() {
+  const photo = pendingPhoto;
   const text = $("receipt").value.trim();
   $("error").hidden = true;
-  if (!text) {
-    showError("There's nothing to read yet — paste a receipt or some bank alerts first, or tap a sample above.");
+  if (!photo && !text) {
+    showError("There's nothing to read yet — snap a receipt, type or paste your list, or tap a sample above.");
     return;
   }
-  if (text.length < 20) {
-    showError("That's too short to read as a receipt. Paste a few lines with prices on them — or tap a sample above to see how it works.");
+  if (!photo && text.length < 20) {
+    showError("That's too short to read as a receipt. Type or paste a few lines with prices on them — or tap a sample above to see how it works.");
     return;
   }
-  if (!/\d/.test(text)) {
-    showError("I can't see any prices in that text. Paste the receipt with the amounts included — the lines with numbers are the ones that matter.");
+  if (!photo && !/\d/.test(text)) {
+    showError("I can't see any prices in that text. Type or paste the list with the amounts included — the lines with numbers are the ones that matter.");
     return;
   }
   const btn = $("go");
@@ -353,14 +472,15 @@ async function analyze() {
     const res = await fetch("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(photo ? { image: photo.dataUrl } : { text }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "Something went wrong. Please try again.");
     if (pendingAdd && receipts.length) receipts.push(data);
     else receipts = [data];
     pendingAdd = false;
-    btn.textContent = "Break it down";
+    if (photo) clearPhoto(); // consumed — results below are the record
+    btn.textContent = goLabel();
     saveHistory({
       ts: Date.now(),
       merchant: data.merchant,
@@ -375,7 +495,7 @@ async function analyze() {
     showError(e.message);
   } finally {
     btn.disabled = false;
-    if (btn.textContent.includes("Reading")) btn.textContent = pendingAdd ? "Add to my week" : "Break it down";
+    if (btn.textContent.includes("Reading")) btn.textContent = goLabel();
   }
 }
 

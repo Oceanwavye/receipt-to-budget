@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Receipt to Budget — paste a receipt, see where your money went</title>
-<meta name="description" content="Paste any receipt or bank alert. AI itemises it, groups it by category, flags anything unusual, checks it against your budget, and sums it up in one line.">
+<title>Receipt to Budget — snap or paste a receipt, see where your money went</title>
+<meta name="description" content="Snap a paper receipt or paste any receipt or bank alert. AI itemises it, groups it by category, flags anything unusual, checks it against your budget, and sums it up in one line.">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧾</text></svg>">
 </head>
@@ -13,11 +13,11 @@
   <div class="hero-inner">
     <p class="kicker">🧾 RECEIPT TO BUDGET</p>
     <h1>Paste a receipt.<br>See where your <span class="hl">money went.</span></h1>
-    <p class="sub">Drop in any receipt or bank alert — messy is fine. The AI reads every line,
-    groups your spending, flags anything unusual, checks it against your budget,
-    and sums it up in one line.</p>
+    <p class="sub">Snap a paper receipt, or type or paste your list — a receipt, bank alerts,
+    your own typed list, messy is fine. The AI reads every line, groups your spending,
+    flags anything unusual, checks it against your budget, and sums it up in one line.</p>
     <div class="steps">
-      <span><b>1</b> Paste</span><span class="arrow">→</span>
+      <span><b>1</b> Snap, type or paste</span><span class="arrow">→</span>
       <span><b>2</b> AI reads it</span><span class="arrow">→</span>
       <span><b>3</b> Budget, sorted</span>
     </div>
@@ -25,7 +25,7 @@
 </header>
 
 <main>
-  <section class="card input-card" aria-label="Paste your receipt">
+  <section class="card input-card" aria-label="Snap or paste your receipt">
     <div class="budget-strip">
       <label for="budget">Monthly budget</label>
       <span class="budget-field"><span id="budget-symbol">$</span><input id="budget" type="number" min="0" step="any" inputmode="decimal" placeholder="500"></span>
@@ -37,10 +37,22 @@
       <button type="button" class="chip" data-sample="alerts">Bank alerts</button>
       <button type="button" class="chip" data-sample="weekend">Weekend spend</button>
     </div>
-    <label class="sr" for="receipt">Your receipt or bank alert text</label>
+    <div class="photo-strip">
+      <button id="snap" type="button" class="snap-btn">Snap a receipt</button>
+      <span class="photo-hint">Take a photo of a paper receipt. On a computer, pick the photo file.</span>
+      <input id="photo" class="photo-input" type="file" accept="image/*" capture="environment" aria-label="Photo of your receipt">
+      <div id="photo-preview-wrap" class="photo-preview-wrap" hidden>
+        <img id="photo-preview" alt="Your receipt photo">
+        <span id="photo-name" class="photo-name"></span>
+        <button id="photo-remove" type="button" class="ghost small">Remove</button>
+      </div>
+    </div>
+    <div class="or-divider" aria-hidden="true"><span>or</span></div>
+    <label class="list-label" for="receipt">Type or paste your list</label>
+    <p class="list-hint">A receipt, bank alerts, or the whole list typed out yourself — prices included.</p>
     <textarea id="receipt" rows="11" spellcheck="false"
-      placeholder="Paste your receipt or bank alerts here…&#10;&#10;e.g.&#10;TRADER JOE'S&#10;Organic Milk 1gal        $4.29&#10;Sourdough Loaf           $5.49&#10;TOTAL                   $42.17"></textarea>
-    <p class="privacy">Your text is analysed to build the breakdown and is not stored on a server. Your budget and history stay in your browser.</p>
+      placeholder="Type or paste your list here…&#10;&#10;e.g.&#10;TRADER JOE'S&#10;Organic Milk 1gal        $4.29&#10;Sourdough Loaf           $5.49&#10;TOTAL                   $42.17"></textarea>
+    <p class="privacy">Your photo or text is analysed to build the breakdown and is not stored on a server. Your budget and history stay in your browser.</p>
     <div class="row">
       <button id="go" type="button">Break it down</button>
       <button id="clear" type="button" class="ghost">Clear</button>
@@ -102,7 +114,7 @@
 </main>
 
 <footer>
-  <p>Paste a receipt, see where the money went. Totals are checked in code, not guessed — and your history never leaves this browser.</p>
+  <p>Snap a receipt, or type or paste your list — see where the money went. Totals are checked in code, not guessed — and your history never leaves this browser.</p>
 </footer>
 
 <script src="main.js"></script>
